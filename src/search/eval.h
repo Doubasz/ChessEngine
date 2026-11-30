@@ -10,8 +10,8 @@ int pieceValue(PieceType type);
 //  Static evaluation of the position in centipawns, from the side to move's point of view:
 //  positive means the side to move is better. Material plus a bonus or malus for where each
 //  piece stands (piece-square tables), the king switches to its endgame table once the queens
-//  or most of the pieces are gone. Then the pawn structure and the mobility of each side, see
-//  pawnStructure and mobility.
+//  or most of the pieces are gone. Then the pawn structure, the mobility and the king safety of
+//  each side, see pawnStructure, mobility and kingSafety.
 int evaluate(const Board& board);
 
 //  The bonuses and penalties of c's pawns, in centipawns, part of evaluate:
@@ -25,5 +25,11 @@ int pawnStructure(const Board& board, Color c);
 //  A piece that reaches many squares (Board::mobility) is more useful than a boxed-in one: each
 //  piece gets a bonus or a penalty for each square above or below what it reaches on average.
 int mobility(const Board& board, Color c);
+
+//  How safe c's king is behind its pawn shield, in centipawns, part of evaluate. 0 in the endgame,
+//  where the king becomes an active piece, and for a king that has left its first two ranks.
+//  Otherwise, for each of the three files around the king: a bonus for a pawn right in front of
+//  it, a smaller one for a pawn a step further, a penalty for no pawn there.
+int kingSafety(const Board& board, Color c);
 
 }  // namespace chess

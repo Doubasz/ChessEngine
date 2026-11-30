@@ -202,3 +202,65 @@ TEST(MobilityEval, IsPartOfTheEvaluation) {
     EXPECT_GT(mobilityGap, 0);
     EXPECT_EQ(evaluate(free) - evaluate(shut), mobilityGap);
 }
+
+
+// ---- King safety ----------------------------------------------------------------
+
+namespace {
+
+//  Middlegame positions, queens and rooks still on: the white king castled on g1 with its pawn
+//  shield whole, with the g pawn one step ahead, and with the h pawn gone
+const char* FullShield = "r2q1rk1/ppp2ppp/8/8/8/8/PPP2PPP/R2Q1RK1 w - - 0 1";
+const char* AdvancedShield = "r2q1rk1/ppp2ppp/8/8/8/6P1/PPP2P1P/R2Q1RK1 w - - 0 1";
+const char* MissingShieldPawn = "r2q1rk1/ppp2ppp/8/8/8/8/PPP2PP1/R2Q1RK1 w - - 0 1";
+
+}  // namespace
+
+TEST(KingSafety, EqualInTheStartingPosition) {
+    EXPECT_EQ(kingSafety(Board(), White), kingSafety(Board(), Black));
+}
+
+TEST(KingSafety, PawnShield) {
+    int full = kingSafety(boardFrom(FullShield), White);
+    int advanced = kingSafety(boardFrom(AdvancedShield), White);
+    int missing = kingSafety(boardFrom(MissingShieldPawn), White);
+    EXPECT_GT(full, advanced);
+    EXPECT_GT(advanced, missing);
+}
+
+TEST(KingSafety, NoShieldOnceTheKingHasLeftItsFirstRanks) {
+    //  The same pawns, the king walked up to g3 where they no longer shelter it
+    int home = kingSafety(boardFrom(FullShield), White);
+    int away = kingSafety(boardFrom("r2q1rk1/ppp2ppp/8/8/8/6K1/PPP2PPP/R2Q1R2 w - - 0 1"), White);
+    EXPECT_GT(home, away);
+}
+
+TEST(KingSafety, NoneInTheEndgame) {
+    EXPECT_EQ(kingSafety(boardFrom("4k3/8/8/8/8/8/8/6K1 w - - 0 1"), White), 0);
+    EXPECT_EQ(kingSafety(boardFrom("6k1/8/8/8/8/8/PPP5/6K1 w - - 0 1"), White), 0);
+    EXPECT_EQ(kingSafety(boardFrom("3q2k1/8/8/8/8/8/5PPP/3Q2K1 w - - 0 1"), White), 0);  // queens only
+}
+
+TEST(KingSafety, SameForBothColors) {
+    for (const char* fen : {
+             FullShield,
+             AdvancedShield,
+             MissingShieldPawn,
+             "r2q1rk1/ppp2p1p/6p1/8/8/8/PP3PPP/R2Q1RK1 w - - 0 1",
+         }) {
+        Board board = boardFrom(fen);
+        Board flipped = boardFrom(colorFlipped(fen));
+        EXPECT_EQ(kingSafety(board, White), kingSafety(flipped, Black)) << fen;
+        EXPECT_EQ(kingSafety(board, Black), kingSafety(flipped, White)) << fen;
+    }
+}
+
+TEST(KingSafety, IsPartOfTheEvaluation) {
+    //  Only the g pawn differs, on g2 or g3. Material, pawn structure and mobility are the same,
+    //  the pawn table gives 10 on g2 and -5 on g3, the rest of the gap is the king's shelter.
+    Board full = boardFrom(FullShield);
+    Board advanced = boardFrom(AdvancedShield);
+    int safetyGap = kingSafety(full, White) - kingSafety(advanced, White);
+    EXPECT_GT(safetyGap, 0);
+    EXPECT_EQ(evaluate(full) - evaluate(advanced), 15 + safetyGap);
+}
