@@ -36,6 +36,8 @@ about **2000 Elo**.
   grows as they get closer to promotion
 - Mobility: a bonus for knights, bishops, rooks and queens that reach many squares, a penalty for
   boxed-in ones
+- King safety before the endgame: a bonus for the pawns sheltering a castled king, a penalty for
+  each file around it left without one
 - Mate scores counted in moves, so it plays the fastest mate and delays its own
 - Repeated positions scored as draws, so it avoids repetitions when winning and seeks them when losing
 
@@ -213,7 +215,7 @@ ctest --preset release
 
 - **Unit tests** (GoogleTest, `tests/core`, `tests/search`, `tests/uci`): FEN parsing, attacks, move
   generation edge cases (pins, checks, castling rules, en passant), make/unmake, hashing, draws, SAN, game
-  status, evaluation symmetry, pawn structure, mobility, mates found, tactics, the depth, time and stop limits of the search, the
+  status, evaluation symmetry, pawn structure, mobility, king safety, mates found, tactics, the depth, time and stop limits of the search, the
   transposition table, the UCI commands and time management.
 - **Perft regression tests**: node counts of the [six standard positions](https://www.chessprogramming.org/Perft_Results)
   at depth 4 or 5. Any move generation bug changes these numbers.
@@ -275,7 +277,7 @@ that depth is dropped and the best move of the last complete one is played.
 - [x] Transposition table
 - [x] UCI protocol, to play in GUIs like Arena or Cute Chess and against other engines
 - [x] Move list in standard algebraic notation (SAN) in the app
-- [ ] Better evaluation: pawn structure, mobility, king safety
+- [x] Better evaluation: pawn structure, mobility, king safety
 - [ ] Bitboard board representation
 
 

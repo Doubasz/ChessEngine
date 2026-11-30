@@ -192,6 +192,79 @@ PawnMap pawnMapOf(const Board& board) {
     return map;
 }
 
+
+// ---- Game phase -----------------------------------------------------------------
+
+//  The queens, and the rooks and minor pieces next to them: what tells the middlegame from the endgame
+struct Material {
+    std::array<bool, 2> hasQueen{};
+    std::array<int, 2> otherMaterial{};
+
+    void add(Color c, PieceType type) {
+        if (type == Queen) hasQueen[c] = true;
+        else if (type != Pawn && type != King) otherMaterial[c] += PieceValues[type];
+    }
+
+    //  Endgame once each side has no queen, or a queen and at most one minor piece
+    bool isEndgame() const {
+        for (Color c : {White, Black}) {
+            if (hasQueen[c] && otherMaterial[c] > PieceValues[Bishop]) return false;
+        }
+        return true;
+    }
+};
+
+Material materialOf(const Board& board) {
+    Material material;
+    for (int rank = 0; rank < 8; rank++) {
+        for (int file = 0; file < 8; file++) {
+            Piece piece = board.pieceAt(makeSquare(file, rank));
+            if (piece != NoPiece) material.add(colorOf(piece), typeOf(piece));
+        }
+    }
+    return material;
+}
+
+
+// ---- King safety ----------------------------------------------------------------
+//
+//  Only before the endgame: once the queens and most pieces are gone the king is no longer in
+//  danger, it becomes a fighting piece and the endgame king table sends it to the center.
+//
+//  Counting the enemy attacks on the squares around the king was tried too: it cost about a
+//  fifth of the search speed and the engine played weaker than with the pawn shield alone.
+
+//  For each of the three files around a king still on its first two ranks: the pawn right in
+//  front of it shelters it best, one a step further still helps, no pawn opens a way in
+constexpr int ShieldPawnBonus = 10;
+constexpr int AdvancedShieldPawnBonus = 5;
+constexpr int MissingShieldPawnPenalty = 15;
+
+int kingSafetyScore(const Board& board, const PawnMap& pawns, const Material& material, Color c) {
+    if (material.isEndgame()) return 0;
+
+    Square king = board.kingSquare(c);
+    int kingFile = fileOf(king), kingRank = rankOf(king);
+
+    //  A king that has left its first two ranks has no pawns in front of it to shelter it
+    int relativeRank = c == White ? kingRank : 7 - kingRank;
+    if (relativeRank > 1) return 0;
+
+    int forward = c == White ? 1 : -1;
+    int nextRank = kingRank + forward;
+    int rankAfter = nextRank + forward;
+
+    int score = 0;
+    for (int f = kingFile - 1; f <= kingFile + 1; f++) {
+        if (f < 0 || f > 7) continue;
+        uint8_t own = pawns.onFile(c, f);
+        if (own & (1 << nextRank)) score += ShieldPawnBonus;
+        else if (own & (1 << rankAfter)) score += AdvancedShieldPawnBonus;
+        else score -= MissingShieldPawnPenalty;
+    }
+    return score;
+}
+
 }  // namespace
 
 
@@ -217,12 +290,13 @@ int mobility(const Board& board, Color c) {
     return score;
 }
 
+int kingSafety(const Board& board, Color c) {
+    return kingSafetyScore(board, pawnMapOf(board), materialOf(board), c);
+}
+
 int evaluate(const Board& board) {
     std::array<int, 2> score{};
-
-    //  For the endgame test: the queens, and the rooks and minor pieces next to them
-    std::array<bool, 2> hasQueen{};
-    std::array<int, 2> otherMaterial{};
+    Material material;
     PawnMap pawns;
 
     for (int rank = 0; rank < 8; rank++) {
@@ -236,22 +310,16 @@ int evaluate(const Board& board) {
             score[c] += PieceValues[type] + (*Tables[type])[tableIndex(c, s)];
             if (hasMobilityBonus(type)) score[c] += pieceMobility(board, s, type);
 
+            material.add(c, type);
             if (type == Pawn) pawns.add(c, s);
-            else if (type == Queen) hasQueen[c] = true;
-            else otherMaterial[c] += PieceValues[type];
         }
     }
 
-    //  Endgame once each side has no queen, or a queen and at most one minor piece
-    bool endgame = true;
-    for (Color c : {White, Black}) {
-        if (hasQueen[c] && otherMaterial[c] > PieceValues[Bishop]) endgame = false;
-    }
-
-    const Table& kingTable = endgame ? KingEndgameTable : KingTable;
+    const Table& kingTable = material.isEndgame() ? KingEndgameTable : KingTable;
     for (Color c : {White, Black}) {
         score[c] += kingTable[tableIndex(c, board.kingSquare(c))];
         score[c] += pawnScore(pawns, c);
+        score[c] += kingSafetyScore(board, pawns, material, c);
     }
 
     int whiteScore = score[White] - score[Black];
